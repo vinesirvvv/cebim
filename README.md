@@ -10,12 +10,15 @@ Tablette dosyaya dokun, “bilinmeyen kaynaklardan yükleme” izni sorarsa izin
 
 ## Özellikler
 
+Alttaki sekmeler: **Özet**, **Defter**, **Ekle**, **Asistan**, **Hesaplar**.
+
+
 - Toplam para (nakit + banka + kumbara) ve ay içindeki bakiye grafiği, ay sonu tahmini
 - Gelir, gider ve hesaplar arası transfer kaydı; kategoriler ve gelir kaynakları (Annem, Babam, KYK…)
 - Aylık harcama sınırı, günlük harcama hakkı, biriktirme hedefi
 - Arama yapılabilen hesap defteri, düzenleme, silme ve geri alma
 - Yedekle / geri yükle ve CSV kopyalama
-- Yapay zekâ: harcamalarını sorabilir ya da “babam 500 verdi” yazarak kayıt ekletebilirsin (kendi Claude API anahtarınla)
+- Asistan (Google Gemini, ücretsiz anahtarla): harcamalarını sorabilir ya da “babam 500 verdi” yazarak kayıt ekletebilirsin. Anahtarı [aistudio.google.com/apikey](https://aistudio.google.com/apikey) adresinden alıp uygulamadaki Asistan sekmesine yapıştırman yeterli.
 
 Kayıtlar yalnızca cihazda saklanır.
 
