@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cebim Bütçe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a money tool, calm and exact
+   IDEA a bank passbook (hesap cüzdanı): stamped total, ruled rows, running bakiye column
+   PICTURE the month's balance as a solid yellow stepped mass, dashed line to the month-end forecast
+   COLOUR white, black ink, concrete #d8d8d4 bands, safety yellow only on the balance; night #1a1a19
+   TYPE Hanken Grotesk 800 for figures and titles, Hanken Grotesk 400 for text
+   LAYOUT laptop: summary + chart 2/3 beside the entry form 1/3 on concrete; phone: title, chart, form */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#121211,#f1f1ec);--mu:light-dark(#5b5b56,#a9a9a2);--pl:light-dark(#d8d8d4,#252523);--pn:light-dark(#fff,#1f1f1d);--ln:light-dark(#c4c4bf,#3b3b38);--y:#ffe600;--neg:light-dark(#b8301a,#ff8a6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{margin:0;line-height:1.05;letter-spacing:-.02em;text-wrap:balance}h2{font-size:30px;font-weight:800}h3{font-size:16px;font-weight:700;letter-spacing:0}
+button,input,select{font:inherit;color:inherit}.num{font-variant-numeric:tabular-nums;white-space:nowrap}.mu{color:var(--mu)}.sm{font-size:14px}.neg{color:var(--neg)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.pri{min-height:48px;padding:0 22px;border:0;border-radius:6px;background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer}.pri:disabled{opacity:.5}
+.ghost{min-height:44px;padding:0 16px;border:1.5px solid var(--ln);border-radius:6px;background:transparent;cursor:pointer;font-weight:500}.ghost:hover{border-color:var(--ink)}
+.lnk{background:none;border:0;padding:6px 0;min-height:44px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;font-weight:500}
+input,select{min-height:46px;border:1.5px solid var(--ln);border-radius:6px;background:var(--pn);padding:0 12px;font-size:16px;width:100%}input:focus,select:focus{border-color:var(--ink);outline:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--pl);padding-bottom:0;padding-top:max(22px,calc(env(safe-area-inset-top,0px) + 14px))}
+.topin{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
+.top h1{font-size:40px;font-weight:800;margin-right:auto}
+.mnav{display:flex;align-items:center;gap:4px;background:var(--pn);border:1.5px solid var(--ln);border-radius:6px}
+.mnav button{width:44px;height:44px;border:0;background:none;font-size:22px;cursor:pointer}
+.mnav b{min-width:8.5em;text-align:center;font-weight:700}
+.sync{font-size:13px;color:var(--mu);flex-basis:100%;text-align:right}
+.demo{margin-top:12px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:14px;background:var(--pn);border-radius:6px;padding:4px 14px}
+</style>
+<header class="band top"><div class="wrap">
+  <div class="topin">
+    <h1>Cebim</h1>
+    <div class="mnav"><button id="prev" aria-label="Önceki ay">‹</button><b id="mlabel">Bu ay</b><button id="next" aria-label="Sonraki ay">›</button></div>
+    <span class="sync" id="sync">Hazırlanıyor…</span>
+  </div>
+  <div class="demo" id="demoBar" hidden><span>Şu an örnek kayıtları görüyorsun, uygulamayı denemen için.</span><button class="lnk" id="clearDemo">Örnekleri sil, kendi paramla başla</button></div>
+</div></header>
+
+<style>
+.hero{background:var(--pl)}
+.hg{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(16px,2.5vw,32px);align-items:stretch}
+.sum{display:flex;flex-direction:column;gap:10px}
+.lbl{margin:0;font-weight:500}
+.big{font-size:clamp(48px,7vw,84px);font-weight:800;line-height:1;letter-spacing:-.03em}
+.accs{margin:0;font-size:14px;color:var(--mu)}
+.sum h2{margin-top:8px}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--ln);border:1px solid var(--ln);border-radius:6px;overflow:hidden}
+.figs div{background:var(--pn);padding:10px 14px;display:flex;flex-direction:column}
+.figs span{font-size:13px;color:var(--mu)}.figs b{font-size:22px;font-weight:800}
+.cap{margin:4px 0 0;font-size:14px;color:var(--mu)}
+.fig{position:relative;flex:1;min-height:250px;background:var(--pn);border:1px solid var(--ln);border-radius:6px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font:13px "Hanken Grotesk",sans-serif;fill:var(--mu);paint-order:stroke;stroke:var(--pn);stroke-width:4px}
+.fig .vl{fill:var(--ink);font-weight:700}.fig .vn{fill:var(--neg);font-weight:700}
+.add{background:var(--pn);border:1px solid var(--ln);border-radius:6px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1.5px solid var(--ink);border-radius:6px;overflow:hidden}
+.seg button{min-height:44px;border:0;background:none;cursor:pointer;font-weight:700}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.fl{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:500}
+#amt{font-size:28px;font-weight:800;min-height:58px}
+#amt.err{border-color:var(--neg)}
+.chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.chips button{min-height:44px;border:1.5px solid var(--ln);border-radius:6px;background:none;cursor:pointer;font-size:14px;font-weight:500;padding:0 4px}
+.chips button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:10px}
+.fbtn{display:flex;flex-wrap:wrap;gap:8px}.fbtn .pri{flex:1}
+.danger{color:var(--neg)}
+@media(max-width:860px){.hg{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.figs{grid-template-columns:minmax(0,1fr)}.figs div{flex-direction:row;justify-content:space-between;align-items:baseline}.fig{min-height:220px}}
+</style>
+<section class="band hero"><div class="wrap hg">
+  <div class="sum">
+    <p class="lbl">Şu an toplam param</p>
+    <div class="big num" id="total">₺0</div>
+    <p class="accs" id="accs"></p>
+    <h2 id="finding">&nbsp;</h2>
+    <div class="figs">
+      <div><span>Bu ay gelen</span><b class="num" id="fIn">₺0</b></div>
+      <div><span>Bu ay giden</span><b class="num" id="fOut">₺0</b></div>
+      <div><span id="fPl">Ay sonu tahmini</span><b class="num" id="fProj">₺0</b></div>
+    </div>
+    <p class="cap" id="cap"></p>
+    <div class="fig"><svg id="chart" role="img" aria-label="Ay içinde toplam bakiyenin değişimi"></svg></div>
+  </div>
+  <form class="add" id="form" autocomplete="off" novalidate>
+    <h3 id="ftitle">Yeni kayıt</h3>
+    <div class="seg" id="seg" role="group" aria-label="Kayıt türü"><button type="button" data-t="gider" aria-pressed="true">Gider</button><button type="button" data-t="gelir" aria-pressed="false">Gelir</button><button type="button" data-t="transfer" aria-pressed="false">Transfer</button></div>
+    <label class="fl">Tutar (₺)<input id="amt" inputmode="decimal" placeholder="0"></label>
+    <div class="chips" id="cats" role="group" aria-label="Kategori"></div>
+    <div class="two">
+      <label class="fl"><span id="accLbl">Hesap</span><select id="acc"></select></label>
+      <label class="fl" id="toL" hidden>Nereye<select id="to"></select></label>
+      <label class="fl">Tarih<input type="date" id="date"></label>
+    </div>
+    <label class="fl">Not<input id="note" placeholder="İsteğe bağlı, ör. dürüm + ayran" maxlength="80"></label>
+    <div class="fbtn"><button class="pri" id="save">Kaydet</button><button type="button" class="ghost" id="cancel" hidden>Vazgeç</button><button type="button" class="ghost danger" id="del" hidden>Sil</button></div>
+  </form>
+</div></section>
+
+<style>
+.ag{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(20px,3vw,40px)}
+.ai{display:flex;flex-direction:column;gap:12px}
+.ai>p{margin:0}
+.log{display:flex;flex-direction:column;gap:8px;min-height:220px;max-height:420px;overflow-y:auto;padding:14px;border:1px solid var(--ln);border-radius:6px}
+.msg{max-width:88%;padding:10px 14px;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.assistant{align-self:flex-start;background:var(--pl)}
+.msg.user{align-self:flex-end;background:var(--ink);color:var(--bg)}
+.msg.tag{align-self:flex-start;font-size:13px;padding:2px 0;color:var(--mu)}
+.msg.wait{color:var(--mu)}
+.sugg{display:flex;flex-wrap:wrap;gap:6px}
+.sugg button{min-height:40px;padding:6px 12px;border:1.5px solid var(--ln);border-radius:20px;background:none;cursor:pointer;font-size:14px;text-align:left}
+.sugg button:hover{border-color:var(--ink)}
+.askf{display:flex;gap:8px}.askf input{flex:1}
+.aiset{border:1px solid var(--ln);border-radius:6px;padding:0 14px}.aiset[open]{padding-bottom:14px}.aiset summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}.aiset>*+*{margin-top:10px}.aiset a{color:inherit}
+textarea{font:13px/1.4 ui-monospace,monospace;width:100%;min-height:160px;border:1.5px solid var(--ln);border-radius:6px;background:var(--pn);color:inherit;padding:10px}
+.side{display:flex;flex-direction:column;gap:14px}
+.card{border:1px solid var(--ln);border-radius:6px;padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.arow{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--ln);padding:2px 0}.arow:last-child{border:0}
+.arow span{flex:1}.arow b{font-size:18px;font-weight:800}
+.meter{height:12px;border-radius:6px;background:var(--pl);overflow:hidden}.meter i{display:block;height:100%;background:var(--ink)}.meter.over i{background:var(--neg)}
+.mrow{display:flex;justify-content:space-between;gap:10px;font-size:14px;flex-wrap:wrap}
+@media(max-width:860px){.ag{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band"><div class="wrap ag">
+  <div class="ai">
+    <h2>Yapay zekâya sor</h2>
+    <p class="mu">Harcamalarını sor ya da “babam 500 verdi, kafede 85 TL harcadım” diye yaz; kayıtları deftere o eklesin.</p>
+    <div class="log" id="log" aria-live="polite"><div class="msg assistant">Merhaba! Bu ay paranın nereye gittiğini sorabilir, tasarruf planı isteyebilir ya da yeni gelir ve giderlerini yazarak ekletebilirsin.</div></div>
+    <div class="sugg" id="sugg">
+      <button type="button">Bu ay en çok nereye harcadım?</button>
+      <button type="button">Ay sonuna param yeter mi?</button>
+      <button type="button">Bana bir tasarruf planı yap</button>
+      <button type="button">Annem 300 verdi, markete 120 TL harcadım</button>
+    </div>
+    <form class="askf" id="ask"><input id="q" placeholder="Bir şey sor ya da harcama yaz…" maxlength="500" aria-label="Yapay zekâya mesaj"><button class="pri" id="send">Gönder</button></form>
+    <details class="aiset" id="aiSet">
+      <summary id="aiSum">Yapay zekâ ayarı</summary>
+      <p class="mu sm">Uygulamada yapay zekâ, kendi Claude API anahtarınla çalışır. Anahtar yalnızca bu cihazda saklanır ve sadece Anthropic’e gönderilir. Anahtarı <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> adresinden alabilirsin (ücretli). Anahtarın yoksa yapay zekâyı <a href="https://claude.ai/artifact/EVBE11MBnwegRczW8bnsiY" target="_blank" rel="noopener">claude.ai sürümünde</a> kullanabilirsin.</p>
+      <label class="fl">API anahtarı<input id="apiKey" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false"></label>
+      <label class="fl">Model<select id="apiModel"><option value="claude-haiku-5-5">Haiku: hızlı ve ucuz</option><option value="claude-sonnet-5-5">Sonnet: daha akıllı</option></select></label>
+      <div class="fbtn"><button type="button" class="pri" id="keySave">Kaydet</button><button type="button" class="ghost danger" id="keyDel">Anahtarı sil</button></div>
+    </details>
+    <p class="mu sm" id="aiNote" hidden>Yapay zekâyı kullanmak için önce yukarıdaki ayardan API anahtarını gir.</p>
+  </div>
+  <aside class="side">
+    <div class="card"><h3>Hesaplarım</h3><div id="acclist"></div><p class="mu sm" style="margin:0">Bankadaki para tutmuyorsa “Düzelt”e dokunup gerçek tutarı yaz.</p></div>
+    <div class="card"><div class="ch"><h3>Aylık harcama sınırı</h3><button class="lnk" id="limEdit">Değiştir</button></div><div id="lim"></div></div>
+    <div class="card"><div class="ch"><h3 id="gName">Hedef</h3><button class="lnk" id="goalEdit">Değiştir</button></div><div id="goal"></div><button class="ghost" id="goalAdd">Kumbaraya para koy</button></div>
+  </aside>
+</div></section>
+
+<style>
+.brk{background:var(--pl)}
+.bg2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,56px)}
+.bars{margin-top:16px;display:flex;flex-direction:column;gap:8px}
+.bar{display:grid;grid-template-columns:6.2em minmax(0,1fr) auto 3em;gap:10px;align-items:center;font-size:15px}
+.bt{height:22px;background:var(--pn);border-radius:3px;overflow:hidden}.bt i{display:block;height:100%;background:var(--ink)}
+.bar.top .bt i{background:var(--y);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.bv{font-weight:700;text-align:right}.bp{color:var(--mu);text-align:right;font-size:14px}
+@media(max-width:760px){.bg2{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band brk"><div class="wrap bg2">
+  <div><h2 id="catH">Para nereye gitti</h2><div class="bars" id="catBars"></div></div>
+  <div><h2>Kimden geldi</h2><div class="bars" id="srcBars"></div></div>
+</div></section>
+
+<style>
+.bh{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:14px;margin-bottom:14px}
+.btl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.btl input{width:14em}
+.seg.sm button{min-height:44px;padding:0 12px;font-size:14px}
+.rows{border-top:2px solid var(--ink)}
+.rh,.row{display:grid;grid-template-columns:4.4em minmax(0,1fr) auto 7em;gap:12px;align-items:center;padding:10px 4px}
+.rh{font-size:13px;color:var(--mu);border-bottom:1px solid var(--ln)}
+.row{width:100%;background:none;border:0;border-bottom:1px solid var(--ln);text-align:left;cursor:pointer;min-height:56px}
+.row:hover{background:color-mix(in srgb,var(--pl) 45%,transparent)}
+.rx b{display:block;font-weight:700}.rx small{display:block;font-size:13px;color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ra{font-weight:800;text-align:right}.rb,.rh .r{text-align:right;color:var(--mu)}
+.empty{padding:28px 4px;color:var(--mu)}
+@media(max-width:440px){.rh,.row{grid-template-columns:3.8em minmax(0,1fr) auto}.rb,.rh .rbh{display:none}}
+footer{font-size:13px;color:var(--mu);border-top:1px solid var(--ln)}
+</style>
+<section class="band"><div class="wrap">
+  <div class="bh">
+    <div><h2>Hesap defteri</h2><p class="mu sm" style="margin:6px 0 0">Düzenlemek ya da silmek için kayda dokun.</p></div>
+    <div class="btl">
+      <input id="srch" type="search" placeholder="Ara: market, annem…" aria-label="Kayıtlarda ara">
+      <div class="seg sm" id="flt" role="group" aria-label="Filtre"><button type="button" data-f="hepsi" aria-pressed="true">Hepsi</button><button type="button" data-f="gelir" aria-pressed="false">Gelir</button><button type="button" data-f="gider" aria-pressed="false">Gider</button></div>
+      <button class="ghost" id="copy">CSV kopyala</button>
+      <button class="ghost" id="backup">Yedekle</button>
+      <button class="ghost" id="restore">Geri yükle</button>
+    </div>
+  </div>
+  <div class="rows"><div class="rh"><span>Tarih</span><span>Açıklama</span><span class="r">Tutar</span><span class="r rbh">Bakiye</span></div><div id="rows"></div></div>
+</div></section>
+<footer class="band"><div class="wrap">Kayıtların yalnızca bu cihazda saklanır. Uygulamayı silmeden önce ya da başka cihaza geçerken “Yedekle” ile kopyala, yeni yerde “Geri yükle” ile yapıştır. Yapay zekâya sorduğunda o ayın özeti ve son kayıtların Anthropic’e gönderilir.</div></footer>
+
+<style>
+.sheet{position:fixed;inset:0;background:color-mix(in srgb,#000 45%,transparent);display:grid;place-items:center;padding:16px;z-index:9}
+.sbox{background:var(--bg);border-radius:8px;padding:22px;width:min(420px,100%);display:flex;flex-direction:column;gap:12px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:6px;padding:6px 8px 6px 16px;display:flex;align-items:center;gap:12px;z-index:10;max-width:calc(100% - 32px)}
+.toast button{background:none;border:0;color:var(--y);font-weight:700;min-height:40px;padding:0 10px;cursor:pointer}
+</style>
+<div class="sheet" id="sheet" hidden><form class="sbox" id="sform" novalidate><h3 id="stitle"></h3><div id="sfields" style="display:flex;flex-direction:column;gap:10px"></div><div class="fbtn"><button class="pri">Kaydet</button><button type="button" class="ghost" id="sclose">Vazgeç</button></div></form></div>
+<div class="toast" id="toast" hidden><span id="tmsg"></span><button id="tundo" hidden>Geri al</button></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const GID=['Yemek','Market','Kafe','Ulaşım','Telefon','Eğlence','Giyim','Okul','Fatura','Abonelik','Sağlık','Diğer'];
+const GEL=['Babam','Annem','KYK','İş','Hediye','Diğer'];
+const ACC={nakit:'Nakit',banka:'Banka',birikim:'Kumbara'};
+const AY=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+const AYK=['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const TODAY=iso(new Date());
+const NF0=new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY',maximumFractionDigits:0}),NF2=new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY',minimumFractionDigits:2,maximumFractionDigits:2});
+const tl=v=>{const r=Math.round(v*100)/100;return(Number.isInteger(r)?NF0:NF2).format(r)};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const dim=(y,m)=>new Date(y,m+1,0).getDate();
+const mkey=(y,m)=>y+'-'+pad(m+1);
+const sortTx=a=>a.sort((p,q)=>p.d<q.d?-1:p.d>q.d?1:p.ts-q.ts);
+const net=x=>x.t==='gelir'?x.a:x.t==='gider'?-x.a:0;
+const delta=(x,k)=>x.t==='gelir'?(x.acc===k?x.a:0):x.t==='gider'?(x.acc===k?-x.a:0):(x.acc===k?-x.a:0)+(x.to===k?x.a:0);
+const parseAmt=s=>{s=String(s).replace(/[₺\s]|tl/gi,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');const v=parseFloat(s);return isFinite(v)?Math.round(v*100)/100:NaN};
+
+function demo(){
+  const t=new Date();let ts=1;const tx=[];
+  const R=[[-1,1,'gelir',1500,'Babam','banka','Aylık harçlık'],[-1,1,'gelir',3000,'KYK','banka','Burs'],[-1,2,'gelir',750,'Annem','nakit',''],[-1,3,'gider',250,'Telefon','banka','Hat faturası'],[-1,4,'gider',420,'Market','nakit','Haftalık alışveriş'],[-1,6,'gider',60,'Abonelik','banka','Müzik uygulaması'],[-1,8,'gider',95,'Yemek','nakit','Dürüm + ayran'],[-1,10,'gider',650,'Giyim','banka','İndirimde mont'],[-1,12,'gider',140,'Kafe','nakit','Arkadaşlarla'],[-1,14,'gider',300,'Ulaşım','banka','Otobüs bileti'],[-1,15,'transfer',500,'Transfer','banka','Kenara','birikim'],[-1,18,'gider',380,'Market','nakit',''],[-1,21,'gider',220,'Eğlence','banka','Sinema'],[-1,24,'gider',180,'Okul','nakit','Fotokopi, kırtasiye'],[-1,27,'gider',110,'Yemek','nakit',''],[-1,29,'gelir',400,'Hediye','nakit','Dayımdan'],
+    [0,1,'gelir',1500,'Babam','banka','Aylık harçlık'],[0,1,'gelir',3000,'KYK','banka','Burs'],[0,2,'gelir',500,'Annem','nakit',''],[0,2,'gider',185,'Market','nakit','Haftalık alışveriş'],[0,3,'gider',250,'Telefon','banka','Hat faturası'],[0,3,'gider',85,'Kafe','nakit','Çay, simit'],[0,4,'gider',40,'Ulaşım','nakit','Dolmuş'],[0,4,'gider',120,'Yemek','nakit','Tost + ayran'],[0,6,'gider',60,'Abonelik','banka','Müzik uygulaması'],[0,8,'gider',350,'Market','nakit',''],[0,10,'gider',160,'Eğlence','banka','Sinema'],[0,12,'transfer',400,'Transfer','banka','Kenara','birikim'],[0,15,'gider',95,'Yemek','nakit',''],[0,18,'gider',210,'Okul','nakit','Kitap']];
+  for(const r of R){const d=new Date(t.getFullYear(),t.getMonth()+r[0],1);d.setDate(Math.min(r[1],dim(d.getFullYear(),d.getMonth())));const ds=iso(d);if(ds>TODAY)continue;tx.push({id:uid(),t:r[2],a:r[3],c:r[4],acc:r[5],n:r[6],to:r[7]||'',d:ds,ts:ts++,o:1})}
+  return {open:{nakit:350,banka:1800,birikim:1200},limit:4000,goal:{name:'Yeni kulaklık',target:2500},tx};
+}
+function norm(o){
+  const s={v:1,open:{nakit:0,banka:0,birikim:0},limit:0,goal:{name:'Hedef',target:0},tx:[]};
+  if(!o||typeof o!=='object')return s;
+  for(const k in s.open){const v=Number(o.open&&o.open[k]);if(isFinite(v))s.open[k]=v}
+  s.limit=Math.max(0,Number(o.limit)||0);
+  if(o.goal){s.goal.name=String(o.goal.name||'Hedef').slice(0,40);s.goal.target=Math.max(0,Number(o.goal.target)||0)}
+  if(Array.isArray(o.tx))s.tx=o.tx.filter(x=>x&&['gelir','gider','transfer'].includes(x.t)&&isFinite(Number(x.a))&&/^\d{4}-\d{2}-\d{2}$/.test(x.d)).map(x=>({id:String(x.id||uid()),t:x.t,a:Math.abs(Number(x.a)),c:String(x.c||'Diğer').slice(0,30),acc:ACC[x.acc]?x.acc:'nakit',to:ACC[x.to]?x.to:'',d:x.d,n:String(x.n||'').slice(0,80),ts:Number(x.ts)||0,o:x.o?1:0}));
+  sortTx(s.tx);return s;
+}
+
+/* ---------- storage ---------- */
+const LS='cebim-v1';let ref=null,saving=false,dirty=false,pT=0;
+function loadLocal(){try{const j=localStorage.getItem(LS);return j?JSON.parse(j):null}catch(e){return null}}
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
+const setSync=t=>{$('#sync').textContent=t};
+function persist(){saveLocal();if(!ref){setSync('Bu cihazda saklandı');return}dirty=true;clearTimeout(pT);pT=setTimeout(flush,500)}
+async function flush(){
+  if(saving||!dirty||!ref)return;saving=true;dirty=false;setSync('Kaydediliyor…');
+  try{await ref.set(JSON.parse(JSON.stringify(S)));setSync('Kaydedildi · tüm cihazlarında')}
+  catch(e){const c=e&&e.code;setSync(c==='quota_exceeded'?'Depolama dolu, bazı eski kayıtları sil':'Sunucuya kaydedilemedi · bu cihazda duruyor');if(c==='invalid_argument'||c==='revoked')ref=null}
+  saving=false;if(dirty)flush();
+}
+let local=loadLocal();
+let S=local?norm(local):norm(demo());
+
+/* ---------- derived ---------- */
+let vy=new Date().getFullYear(),vm=new Date().getMonth(),stat=null,flt='hepsi',editId=null,fT='gider',fC='Market';
+const bal=k=>S.open[k]+S.tx.reduce((s,x)=>s+delta(x,k),0);
+const total=()=>Object.keys(ACC).reduce((s,k)=>s+bal(k),0);
+function monthStats(){
+  const k=mkey(vy,vm),mt=S.tx.filter(x=>x.d.startsWith(k));let inc=0,exp=0;const cat={},src={};
+  for(const x of mt){if(x.t==='gelir'){inc+=x.a;src[x.c]=(src[x.c]||0)+x.a}else if(x.t==='gider'){exp+=x.a;cat[x.c]=(cat[x.c]||0)+x.a}}
+  const n=dim(vy,vm),first=k+'-01',cur=TODAY.slice(0,7);
+  const start=Object.values(S.open).reduce((a,b)=>a+b,0)+S.tx.filter(x=>x.d<first).reduce((s,x)=>s+net(x),0);
+  const isCur=k===cur,isPast=k<cur,last=isCur?Number(TODAY.slice(8)):isPast?n:0;
+  const days=[];let b=start;for(let i=1;i<=last;i++){const ds=k+'-'+pad(i);for(const x of mt)if(x.d===ds)b+=net(x);days.push(b)}
+  const endBal=last?days[last-1]:start,proj=isCur?Math.round(endBal-(exp/last)*(n-last)):null;
+  return {k,mt,inc,exp,cat,src,n,start,last,days,endBal,proj,isCur,isPast};
+}
+
+/* ---------- render ---------- */
+function render(){
+  const M=stat=monthStats(),when=M.isCur?'Bu ay':AY[vm]+' ayında';
+  $('#mlabel').textContent=AY[vm]+' '+vy;
+  $('#total').textContent=tl(total());
+  $('#accs').textContent=Object.keys(ACC).map(k=>ACC[k]+' '+tl(bal(k))).join('   ·   ');
+  $('#fIn').textContent=tl(M.inc);$('#fOut').textContent=tl(M.exp);
+  $('#fPl').textContent=M.isCur?'Ay sonu tahmini':'Ay sonu bakiye';
+  const pv=M.isCur?M.proj:M.endBal,fp=$('#fProj');fp.textContent=M.last?tl(pv):'—';fp.classList.toggle('neg',M.last>0&&pv<0);
+  let f;
+  if(!M.last&&!M.isCur)f='Bu ay henüz gelmedi';
+  else if(!M.mt.length)f=when+' henüz kayıt yok';
+  else if(M.inc>0&&M.exp>M.inc)f=when+' gelirinden '+tl(M.exp-M.inc)+' fazla harcadın';
+  else if(M.inc>0)f=when+' gelirinin %'+Math.round(M.exp/M.inc*100)+' kadarını harcadın';
+  else f=when+' '+tl(M.exp)+' harcadın, gelir girilmedi';
+  $('#finding').textContent=f;
+  $('#cap').textContent=M.last?'Ay başı '+tl(M.start)+'  →  '+(M.isCur?'bugün ':'ay sonu ')+tl(M.endBal)+(M.isCur?'  ·  kesik çizgi: bu hızla harcarsan ay sonu':''):'';
+  drawChart();renderSide(M);
+  bars($('#catBars'),M.cat);bars($('#srcBars'),M.src);
+  $('#catH').textContent=M.exp?'Para nereye gitti':'Para nereye gitti';
+  renderRows(M);
+  $('#demoBar').hidden=!S.tx.some(x=>x.o);
+}
+const svg=$('#chart');
+function drawChart(){
+  const M=stat;if(!M)return;const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  if(!M.last){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle">Bu ayın günleri henüz gelmedi</text>`;return}
+  const endV=M.isCur?M.proj:M.endBal,lab=(M.isCur?'≈ ':'')+tl(endV);
+  const L=8,R=Math.max(56,lab.length*7.6+14),T=26,B=28;
+  const vals=[M.start,...M.days,endV];let lo=Math.min(0,...vals),hi=Math.max(1,...vals);const pd=(hi-lo)*.12;hi+=pd;if(lo<0)lo-=pd;
+  const x=d=>L+d/M.n*(W-L-R),y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  let top='',s='';
+  M.days.forEach((v,i)=>{top+=(i?' L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1)+' L'+x(i+1).toFixed(1)+','+y(v).toFixed(1)});
+  s+=`<path d="${top} L${x(M.last).toFixed(1)},${y(0).toFixed(1)} L${x(0)},${y(0).toFixed(1)}Z" fill="var(--y)"/>`;
+  s+=`<path d="${top}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>`;
+  s+=`<line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--ink)" stroke-width="1"/>`;
+  const step=W<520?14:7;for(let d=1;d<=M.n;d+=step)s+=`<text x="${x(d-.5)}" y="${H-8}" text-anchor="middle">${d}</text>`;
+  if(M.isCur){
+    s+=`<line x1="${x(M.last)}" x2="${x(M.n)}" y1="${y(M.endBal)}" y2="${y(endV)}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 5"/>`;
+    s+=`<line x1="${x(M.last)}" x2="${x(M.last)}" y1="${T-8}" y2="${y(0)}" stroke="var(--mu)" stroke-dasharray="2 4"/>`;
+    s+=`<text x="${x(M.last)}" y="${T-12}" text-anchor="middle" class="vl">Bugün</text>`;
+  }
+  s+=`<text x="${x(M.n)+6}" y="${y(endV)+4}" class="${endV<0?'vn':'vl'}">${esc(lab)}</text>`;
+  svg.innerHTML=s;
+}
+const ro=new ResizeObserver(drawChart);ro.observe(svg);
+function bars(el,obj){
+  const e=Object.entries(obj).sort((a,b)=>b[1]-a[1]);
+  if(!e.length){el.innerHTML='<p class="mu" style="margin:0">Bu ay kayıt yok.</p>';return}
+  const mx=e[0][1],sum=e.reduce((s,x)=>s+x[1],0);
+  el.innerHTML=e.map(([k,v],i)=>`<div class="bar${i?'':' top'}"><span>${esc(k)}</span><span class="bt"><i style="width:${Math.max(2,v/mx*100).toFixed(1)}%"></i></span><span class="bv num">${esc(tl(v))}</span><span class="bp num">%${Math.round(v/sum*100)}</span></div>`).join('');
+}
+function renderSide(M){
+  $('#acclist').innerHTML=Object.keys(ACC).map(k=>`<div class="arow"><span>${ACC[k]}</span><b class="num">${esc(tl(bal(k)))}</b><button class="lnk" data-fix="${k}">Düzelt</button></div>`).join('');
+  const lim=$('#lim');
+  if(!S.limit)lim.innerHTML='<p class="mu sm" style="margin:0">Sınır yok. Koyarsan günlük ne kadar harcayabileceğini hesaplarım.</p>';
+  else{const p=M.exp/S.limit,left=S.limit-M.exp,dl=M.isCur?left/(M.n-M.last+1):0;
+    lim.innerHTML=`<div class="mrow"><b class="num">${esc(tl(M.exp))} / ${esc(tl(S.limit))}</b><span class="num ${p>=1?'neg':''}">%${Math.round(p*100)}</span></div><div class="meter ${p>=.85?'over':''}"><i style="width:${Math.min(100,p*100).toFixed(1)}%"></i></div><div class="mrow mu"><span>${left>=0?esc(tl(left))+' kaldı':esc(tl(-left))+' aştın'}</span>${M.isCur&&left>0?'<span>Günde '+esc(tl(Math.floor(dl)))+' harcayabilirsin</span>':''}</div>`}
+  const g=S.goal,kb=bal('birikim');$('#gName').textContent=g.name||'Hedef';
+  $('#goal').innerHTML=g.target?(()=>{const p=Math.max(0,kb/g.target);return `<div class="mrow"><b class="num">${esc(tl(kb))} / ${esc(tl(g.target))}</b><span class="num">%${Math.round(p*100)}</span></div><div class="meter"><i style="width:${Math.min(100,p*100).toFixed(1)}%"></i></div><div class="mrow mu"><span>${kb>=g.target?'Hedefe ulaştın!':esc(tl(g.target-kb))+' kaldı · kumbaradaki para sayılır'}</span></div>`})():'<p class="mu sm" style="margin:0">Biriktirmek istediğin bir şey için hedef koy.</p>';
+}
+function runBal(){const m={};let b=Object.values(S.open).reduce((a,c)=>a+c,0);for(const x of S.tx){b+=net(x);m[x.id]=b}return m}
+function renderRows(M){
+  const q=$('#srch').value.trim().toLocaleLowerCase('tr'),rb=runBal();
+  const list=M.mt.filter(x=>(flt==='hepsi'||x.t===flt)&&(!q||(x.c+' '+x.n+' '+ACC[x.acc]).toLocaleLowerCase('tr').includes(q))).slice().reverse();
+  if(!list.length){$('#rows').innerHTML=`<p class="empty">${M.mt.length?'Aramana uyan kayıt yok.':'Bu ay için kayıt yok. Yukarıdaki formdan ya da yapay zekâya yazarak ekle.'}</p>`;return}
+  $('#rows').innerHTML=list.map(x=>{
+    const tr=x.t==='transfer',title=tr?ACC[x.acc]+' → '+ACC[x.to]:x.c,sub=(tr?'Transfer':ACC[x.acc])+(x.n?' · '+x.n:'');
+    const amt=x.t==='gelir'?'+'+tl(x.a):x.t==='gider'?'−'+tl(x.a):tl(x.a);
+    return `<button class="row" data-id="${esc(x.id)}"><span class="num">${+x.d.slice(8)} ${AYK[+x.d.slice(5,7)-1]}</span><span class="rx"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="ra num ${x.t==='gider'?'neg':tr?'mu':''}">${esc(amt)}</span><span class="rb num">${esc(tl(rb[x.id]))}</span></button>`}).join('');
+}
+
+/* ---------- form ---------- */
+const accOpts=Object.keys(ACC).map(k=>`<option value="${k}">${ACC[k]}</option>`).join('');
+$('#acc').innerHTML=accOpts;$('#to').innerHTML=accOpts;$('#to').value='birikim';$('#date').value=TODAY;
+function setType(t){
+  fT=t;for(const b of document.querySelectorAll('#seg button'))b.setAttribute('aria-pressed',b.dataset.t===t);
+  const L=t==='gelir'?GEL:GID;if(!L.includes(fC))fC=L[0];
+  $('#cats').hidden=t==='transfer';$('#toL').hidden=t!=='transfer';$('#accLbl').textContent=t==='transfer'?'Nereden':'Hesap';
+  $('#cats').innerHTML=L.map(c=>`<button type="button" data-c="${esc(c)}" aria-pressed="${c===fC}">${esc(c)}</button>`).join('');
+}
+function resetForm(){editId=null;$('#amt').value='';$('#note').value='';$('#date').value=TODAY;$('#ftitle').textContent='Yeni kayıt';$('#save').textContent='Kaydet';$('#cancel').hidden=$('#del').hidden=true;$('#amt').classList.remove('err')}
+$('#seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setType(b.dataset.t)});
+$('#cats').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;fC=b.dataset.c;for(const c of $('#cats').children)c.setAttribute('aria-pressed',c===b)});
+$('#form').addEventListener('submit',e=>{
+  e.preventDefault();const a=parseAmt($('#amt').value);
+  if(!(a>0)){$('#amt').classList.add('err');$('#amt').focus();toast('Tutarı yaz, ör. 85 ya da 1.250');return}
+  const acc=$('#acc').value,to=$('#to').value,d=$('#date').value||TODAY;
+  if(fT==='transfer'&&acc===to){toast('Aynı hesaba transfer olmaz');return}
+  const rec={t:fT,a,c:fT==='transfer'?'Transfer':fC,acc,to:fT==='transfer'?to:'',d,n:$('#note').value.trim().slice(0,80)};
+  const was=editId;
+  if(was){const x=S.tx.find(x=>x.id===was);if(x)Object.assign(x,rec,{o:0})}else S.tx.push({id:uid(),ts:Date.now(),o:0,...rec});
+  sortTx(S.tx);resetForm();vy=+d.slice(0,4);vm=+d.slice(5,7)-1;persist();render();toast(was?'Kayıt güncellendi':'Deftere eklendi');
+});
+$('#amt').addEventListener('input',()=>$('#amt').classList.remove('err'));
+$('#cancel').addEventListener('click',resetForm);
+$('#rows').addEventListener('click',e=>{
+  const b=e.target.closest('.row');if(!b)return;const x=S.tx.find(x=>x.id===b.dataset.id);if(!x)return;
+  editId=x.id;if(x.t!=='transfer')fC=x.c;setType(x.t);$('#amt').value=String(x.a).replace('.',',');$('#acc').value=x.acc;if(x.to)$('#to').value=x.to;$('#date').value=x.d;$('#note').value=x.n;
+  $('#ftitle').textContent='Kaydı düzenle';$('#save').textContent='Güncelle';$('#cancel').hidden=$('#del').hidden=false;
+  $('#form').scrollIntoView({behavior:'smooth',block:'center'});
+});
+let undoFn=null,tT=0;
+function toast(msg,undo){$('#tmsg').textContent=msg;undoFn=undo||null;$('#tundo').hidden=!undo;$('#toast').hidden=false;clearTimeout(tT);tT=setTimeout(()=>{$('#toast').hidden=true;undoFn=null},undo?7000:2600)}
+$('#tundo').addEventListener('click',()=>{if(undoFn)undoFn();undoFn=null;$('#toast').hidden=true});
+$('#del').addEventListener('click',()=>{
+  const i=S.tx.findIndex(x=>x.id===editId);if(i<0)return;const [x]=S.tx.splice(i,1);resetForm();persist();render();
+  toast('Kayıt silindi',()=>{S.tx.push(x);sortTx(S.tx);persist();render()});
+});
+$('#prev').addEventListener('click',()=>{vm--;if(vm<0){vm=11;vy--}render()});
+$('#next').addEventListener('click',()=>{vm++;if(vm>11){vm=0;vy++}render()});
+$('#flt').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;flt=b.dataset.f;for(const c of $('#flt').children)c.setAttribute('aria-pressed',c===b);renderRows(stat)});
+$('#srch').addEventListener('input',()=>renderRows(stat));
+$('#copy').addEventListener('click',()=>{
+  const csv=['Tarih;Tür;Tutar;Kategori;Hesap;Hedef hesap;Not',...S.tx.map(x=>[x.d,x.t,String(x.a).replace('.',','),x.c,ACC[x.acc],x.to?ACC[x.to]:'',x.n.replace(/[;\n]/g,' ')].join(';'))].join('\n');
+  try{navigator.clipboard.writeText(csv).then(()=>toast('Tüm kayıtlar kopyalandı'),()=>toast('Kopyalanamadı'))}catch(e){toast('Kopyalanamadı')}
+});
+$('#clearDemo').addEventListener('click',()=>{
+  const bak=JSON.stringify(S);S.tx=S.tx.filter(x=>!x.o);S.open={nakit:0,banka:0,birikim:0};S.limit=0;S.goal={name:'Hedef',target:0};persist();render();
+  toast('Örnekler silindi. Hesaplarım’dan bakiyeni gir.',()=>{S=norm(JSON.parse(bak));persist();render()});
+});
+
+/* ---------- backup ---------- */
+$('#backup').addEventListener('click',()=>{
+  const j=JSON.stringify({cebim:1,...S});
+  const show=()=>openSheet('Yedek: bu metni kopyala, güvenli bir yere yapıştır',[{k:'j',l:'Yedek metni',v:j,area:1}],()=>{});
+  try{navigator.clipboard.writeText(j).then(()=>toast('Yedek panoya kopyalandı'),show)}catch(e){show()}
+});
+$('#restore').addEventListener('click',()=>openSheet('Yedeği geri yükle',[{k:'j',l:'Yedek metnini buraya yapıştır (şimdiki kayıtların yerini alır)',v:'',area:1}],v=>{
+  let o;try{o=JSON.parse(v.j)}catch(e){toast('Bu metin bir Cebim yedeği değil');return false}
+  if(!o||!Array.isArray(o.tx)){toast('Bu metin bir Cebim yedeği değil');return false}
+  const bak=JSON.stringify(S);S=norm(o);toast(S.tx.length+' kayıt geri yüklendi',()=>{S=norm(JSON.parse(bak));persist();render()});
+}));
+
+/* ---------- sheet ---------- */
+let sheetOk=null;
+function openSheet(title,fields,ok){
+  $('#stitle').textContent=title;sheetOk=ok;
+  $('#sfields').innerHTML=fields.map(f=>f.area?`<label class="fl">${esc(f.l)}<textarea id="sf_${f.k}" spellcheck="false">${esc(f.v??'')}</textarea></label>`:`<label class="fl">${esc(f.l)}<input id="sf_${f.k}" value="${esc(f.v??'')}"${f.num?' inputmode="decimal"':''} maxlength="40"></label>`).join('');
+  $('#sheet').hidden=false;setTimeout(()=>{const i=$('#sfields input,#sfields textarea');if(i){i.focus();i.select()}},30);
+}
+const closeSheet=()=>{$('#sheet').hidden=true;sheetOk=null};
+$('#sclose').addEventListener('click',closeSheet);
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
+$('#sform').addEventListener('submit',e=>{e.preventDefault();const v={};for(const i of $('#sfields').querySelectorAll('input,textarea'))v[i.id.slice(3)]=i.value;if(sheetOk&&sheetOk(v)!==false){closeSheet();persist();render()}});
+$('#acclist').addEventListener('click',e=>{const b=e.target.closest('[data-fix]');if(!b)return;const k=b.dataset.fix;
+  openSheet(ACC[k]+' hesabında şu an ne kadar var?',[{k:'v',l:'Gerçek tutar (₺)',v:String(bal(k)).replace('.',','),num:1}],v=>{const a=parseAmt(v.v);if(!isFinite(a)){toast('Geçerli bir tutar yaz');return false}S.open[k]+=a-bal(k)})});
+$('#limEdit').addEventListener('click',()=>openSheet('Aylık harcama sınırı',[{k:'v',l:'Tutar (₺) · 0 yazarsan sınır kalkar',v:S.limit||'',num:1}],v=>{const a=parseAmt(v.v||'0');if(!isFinite(a)||a<0){toast('Geçerli bir tutar yaz');return false}S.limit=a}));
+$('#goalEdit').addEventListener('click',()=>openSheet('Biriktirme hedefi',[{k:'n',l:'Ne için biriktiriyorsun?',v:S.goal.name==='Hedef'?'':S.goal.name},{k:'t',l:'Hedef tutar (₺)',v:S.goal.target||'',num:1}],v=>{const a=parseAmt(v.t||'0');if(!isFinite(a)||a<0){toast('Geçerli bir tutar yaz');return false}S.goal={name:(v.n||'Hedef').trim().slice(0,40)||'Hedef',target:a}}));
+$('#goalAdd').addEventListener('click',()=>{resetForm();setType('transfer');$('#acc').value='nakit';$('#to').value='birikim';$('#note').value='Kenara';$('#form').scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>$('#amt').focus(),400)});
+
+/* ---------- AI ---------- */
+let busy=false;const chat=[];
+const PROMPT=`Sen "Cebim" adlı kişisel bütçe uygulamasının içindeki yapay zekâ yardımcısısın. Kullanıcı harçlığını (annesinden, babasından), bursunu, banka ve nakit parasını burada takip ediyor. Türkçe, samimi ve kısa yaz: en fazla 6 cümle ya da 5 kısa madde. Rakamları ₺ ile ver ve yalnızca aşağıdaki veriden hesapla, uydurma. Başlık (#) ve kalın yazı kullanma.
+Kullanıcı yeni bir para hareketi söylerse (ör. "babam 500 verdi", "kafede 85 tl harcadım", "kumbaraya 200 koydum") kayit_ekle aracını çağır, sonra ne eklediğini tek cümleyle söyle. Tarih söylenmezse bugünü kullan. Hesap söylenmezse: kart, banka, havale, IBAN geçiyorsa banka; yoksa nakit. Tutar belirsizse ekleme, sor.
+Yatırım ya da kredi konusunda kesin tavsiye verme; bütçe ve tasarruf önerisi verebilirsin.
+Gider kategorileri: ${GID.join(', ')}. Gelir kaynakları: ${GEL.join(', ')}. Hesaplar: nakit, banka, birikim (kumbara).`;
+function ctx(){
+  const M=stat;
+  return JSON.stringify({bugun:TODAY,secili_ay:M.k,toplam_para:total(),bakiyeler:{nakit:bal('nakit'),banka:bal('banka'),birikim:bal('birikim')},ay:{gelir:M.inc,gider:M.exp,gider_kategorileri:M.cat,gelir_kaynaklari:M.src,ay_basi_bakiye:M.start,ay_sonu_tahmini:M.proj!=null?Math.round(M.proj):null},aylik_sinir:S.limit||null,hedef:S.goal.target?{ad:S.goal.name,tutar:S.goal.target,kumbarada:bal('birikim')}:null,
+    son_kayitlar:S.tx.slice(-60).map(x=>({tarih:x.d,tur:x.t,tutar:x.a,kategori:x.c,hesap:x.acc,hedef_hesap:x.to||undefined,not:x.n||undefined}))});
+}
+function tool(onAdd){return{name:'kayit_ekle',description:'Kullanıcının bütçe defterine bir ya da daha fazla gelir, gider veya hesaplar arası transfer kaydı ekler.',
+  inputSchema:{type:'object',properties:{kayitlar:{type:'array',items:{type:'object',properties:{tur:{type:'string',enum:['gelir','gider','transfer']},tutar:{type:'number',description:'TL, pozitif'},kategori:{type:'string',description:'Gider: '+GID.join(', ')+'. Gelir: '+GEL.join(', ')},hesap:{type:'string',enum:['nakit','banka','birikim'],description:'Gelir/gider hesabı ya da transferin çıktığı hesap'},hedef_hesap:{type:'string',enum:['nakit','banka','birikim'],description:'Sadece transfer için'},tarih:{type:'string',description:'YYYY-AA-GG'},not:{type:'string'}},required:['tur','tutar']}}},required:['kayitlar']},
+  execute:async inp=>{
+    const list=Array.isArray(inp&&inp.kayitlar)?inp.kayitlar:[];let n=0;
+    for(const k of list.slice(0,20)){
+      const t=['gelir','gider','transfer'].includes(k.tur)?k.tur:null,a=Math.round(Math.abs(Number(k.tutar))*100)/100;if(!t||!(a>0)||a>1e7)continue;
+      const acc=ACC[k.hesap]?k.hesap:'nakit',to=ACC[k.hedef_hesap]?k.hedef_hesap:'birikim';if(t==='transfer'&&acc===to)continue;
+      const L=t==='gelir'?GEL:GID,c=t==='transfer'?'Transfer':(L.find(x=>x.toLocaleLowerCase('tr')===String(k.kategori||'').toLocaleLowerCase('tr'))||'Diğer');
+      const d=/^\d{4}-\d{2}-\d{2}$/.test(k.tarih||'')?k.tarih:TODAY;
+      S.tx.push({id:uid(),ts:Date.now()+n,o:0,t,a,c,acc,to:t==='transfer'?to:'',d,n:String(k.not||'').slice(0,80)});n++;
+    }
+    if(n){sortTx(S.tx);persist();render();onAdd(n)}
+    return{eklenen_kayit:n};
+  }}}
+const clean=t=>String(t||'').replace(/\*\*(.+?)\*\*/g,'$1').replace(/^#+\s*/gm,'').trim();
+function addMsg(role,text){const d=document.createElement('div');d.className='msg '+role;d.textContent=text;$('#log').appendChild(d);$('#log').scrollTop=$('#log').scrollHeight;return d}
+const KEYS='cebim-key',MODS='cebim-model';
+const getKey=()=>{try{return localStorage.getItem(KEYS)||''}catch(e){return ''}};
+const getModel=()=>{try{return localStorage.getItem(MODS)||'claude-haiku-5-5'}catch(e){return 'claude-haiku-5-5'}};
+function aiState(){const k=getKey();$('#aiNote').hidden=!!k;$('#aiSum').textContent=k?'Yapay zekâ ayarı · anahtar kayıtlı':'Yapay zekâ ayarı · anahtar gerekli';$('#apiModel').value=getModel()}
+async function callApi(msgs,tl){
+  const key=getKey();if(!key)throw{code:'nokey'};
+  const conv=msgs.map(m=>({role:m.role,content:m.content})),tools=[{name:tl.name,description:tl.description,input_schema:tl.inputSchema}];
+  for(let i=0;i<4;i++){
+    let r;try{r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:getModel(),max_tokens:1024,system:PROMPT,messages:conv,tools})})}catch(e){throw{code:'net'}}
+    let j={};try{j=await r.json()}catch(e){}
+    if(!r.ok)throw{code:r.status===401||r.status===403?'key':r.status===429||r.status===529?'rate_limited':r.status===404?'model':'api',message:j&&j.error&&j.error.message};
+    const content=Array.isArray(j.content)?j.content:[],uses=content.filter(b=>b.type==='tool_use'),text=content.filter(b=>b.type==='text').map(b=>b.text).join('\n');
+    if(j.stop_reason!=='tool_use'||!uses.length)return text;
+    conv.push({role:'assistant',content});const res=[];
+    for(const u of uses){let out;try{out=await tl.execute(u.input)}catch(e){out={hata:'eklenemedi'}}res.push({type:'tool_result',tool_use_id:u.id,content:JSON.stringify(out)})}
+    conv.push({role:'user',content:res});
+  }
+  return '';
+}
+async function ask(text){
+  text=text.trim();if(busy||!text)return;
+  if(!getKey()){aiState();$('#aiSet').open=true;$('#apiKey').focus();toast('Önce API anahtarını gir');return}
+  busy=true;$('#send').disabled=true;$('#q').value='';
+  chat.push({role:'user',content:text});addMsg('user',text);
+  const bub=addMsg('assistant wait','Düşünüyorum…');let added=0;
+  let h=chat.slice(-12);while(h.length&&h[0].role!=='user')h=h.slice(1);
+  const msgs=h.map((m,i)=>i===h.length-1?{role:'user',content:'[GÜNCEL VERİ]\n'+ctx()+'\n\n[KULLANICI]\n'+m.content}:m);
+  try{
+    const t=await callApi(msgs,tool(n=>{added+=n}));
+    const out=clean(t)||(added?added+' kayıt ekledim.':'Bir cevap oluşturamadım, tekrar sorar mısın?');
+    bub.classList.remove('wait');bub.textContent=out;chat.push({role:'assistant',content:out});
+    if(added)addMsg('tag',added+' kayıt deftere eklendi. Yanlışsa defterde kayda dokunup düzeltebilirsin.');
+  }catch(e){
+    const c=e&&e.code;bub.classList.remove('wait');chat.pop();
+    bub.textContent=c==='key'?'API anahtarı geçersiz görünüyor; ayardan kontrol et.':c==='rate_limited'?'Servis şu an yoğun ya da çok hızlı soruldu; birkaç saniye sonra tekrar dene.':c==='model'?'Seçili model bulunamadı; ayardan diğer modeli dene.':c==='net'?'İnternet bağlantısı yok gibi görünüyor.':'Şu an cevap alamadım'+(e&&e.message?': '+String(e.message).slice(0,140):'.');
+  }
+  busy=false;$('#send').disabled=false;
+}
+$('#keySave').addEventListener('click',()=>{const k=$('#apiKey').value.trim();try{if(k)localStorage.setItem(KEYS,k);localStorage.setItem(MODS,$('#apiModel').value)}catch(e){toast('Kaydedilemedi');return}$('#apiKey').value='';aiState();$('#aiSet').open=false;toast(k?'Anahtar kaydedildi':'Model kaydedildi')});
+$('#keyDel').addEventListener('click',()=>{try{localStorage.removeItem(KEYS)}catch(e){}aiState();toast('Anahtar silindi')});
+$('#ask').addEventListener('submit',e=>{e.preventDefault();ask($('#q').value)});
+$('#sugg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)ask(b.textContent)});
+
+/* ---------- boot ---------- */
+setType('gider');render();aiState();setSync(local?'Bu cihazda saklanıyor':'Örnek verilerle açıldı · kayıtlar bu cihazda saklanır');
+}
+</script>
+</body>
+</html>

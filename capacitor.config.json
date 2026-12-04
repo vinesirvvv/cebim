@@ -1,0 +1,9 @@
+{
+  "appId": "com.vinesirvvv.cebim",
+  "appName": "Cebim",
+  "webDir": "www",
+  "backgroundColor": "#121211",
+  "android": {
+    "adjustMarginsForEdgeToEdge": "force"
+  }
+}
