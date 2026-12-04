@@ -223,7 +223,7 @@ main{grid-area:main;overflow-y:auto;overscroll-behavior:contain}
   <h1>Hesaplar ve ayarlar</h1>
   <div class="hg2">
     <div class="card"><h3>Hesaplarım</h3><div id="acclist"></div><p class="mu sm">Bankadaki para tutmuyorsa “Düzelt”e dokunup gerçek tutarı yaz.</p></div>
-    <div class="card"><h3>Yapay zekâ</h3><p class="sm" id="aiStat"></p><div class="fbtn" id="aiBtns"><button class="ghost" id="gChange">Anahtar gir / değiştir</button><button class="ghost danger" id="gDel">Anahtarı sil</button></div></div>
+    <div class="card"><h3>Yapay zekâ</h3><p class="sm" id="aiStat"></p><div class="fbtn" id="aiBtns"><button class="ghost" id="gTest">Bağlantıyı test et</button><button class="ghost" id="gChange">Anahtar gir / değiştir</button><button class="ghost danger" id="gDel">Anahtarı sil</button></div></div>
     <div class="card"><h3>Yedek</h3><p class="mu sm" id="bkNote">Uygulamayı silmeden ya da başka cihaza geçmeden önce “Yedekle”ye bas, metni bir yere kaydet. Yeni yerde “Geri yükle” ile yapıştır.</p><div class="fbtn"><button class="ghost" id="backup">Yedekle</button><button class="ghost" id="restore">Geri yükle</button><button class="ghost" id="copy">CSV kopyala</button></div></div>
     <div class="card"><h3>Baştan başla</h3><p class="mu sm">Tüm kayıtları siler, hesapları, sınırı ve hedefi sıfırlar.</p><div class="fbtn"><button class="ghost danger" id="wipe">Her şeyi sil</button></div></div>
   </div>
@@ -510,84 +510,122 @@ function tool(onAdd){return{name:'kayit_ekle',description:'Kullanıcının büt�
     return{eklenen_kayit:n};
   }}}
 const toG=s=>{if(Array.isArray(s))return s.map(toG);if(!s||typeof s!=='object')return s;const o={};for(const k in s)o[k]=k==='type'?String(s[k]).toUpperCase():toG(s[k]);return o};
-async function pickModel(key){
-  let r;try{r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key='+encodeURIComponent(key))}catch(e){throw{code:'net'}}
-  if(!r.ok)throw{code:r.status===400||r.status===401||r.status===403?'key':'api'};
-  const j=await r.json(),gen=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')&&/flash/i.test(m.name)&&!/(tts|image|lite|live|audio|banana|embed|vision|robot|computer)/i.test(m.name));
-  const ver=n=>{const m=n.match(/gemini-(\d+(?:\.\d+)?)/);return m?parseFloat(m[1]):0};
-  const stable=gen.filter(m=>!/(preview|exp)/i.test(m.name)),pool=stable.length?stable:gen;
-  pool.sort((a,b)=>ver(b.name)-ver(a.name)||a.name.length-b.name.length);
-  return pool.length?pool[0].name.replace(/^models\//,''):'gemini-3.8-flash';
+const GL='cebim-gmodels';
+const vnum=n=>{const m=String(n).match(/gemini-(\d+(?:\.\d+)?)/);return m?parseFloat(m[1]):0};
+async function gfetch(url,opt,ms){
+  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),ms);
+  try{return await fetch(url,{...opt,signal:ac.signal})}
+  catch(e){throw{code:ac.signal.aborted?'timeout':'net',message:ac.signal.aborted?'Cevap '+Math.round(ms/1000)+' saniyede gelmedi':'',next:ac.signal.aborted}}
+  finally{clearTimeout(tm)}
 }
-async function gemini(msgs,tl){
+async function listModels(key){
+  const r=await gfetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key='+encodeURIComponent(key),{},20000);
+  let j={};try{j=await r.json()}catch(e){}
+  if(!r.ok)throw{code:r.status===400||r.status===401||r.status===403?'key':'api',message:'HTTP '+r.status+(j.error&&j.error.message?' · '+j.error.message:'')};
+  const names=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>String(m.name).replace(/^models\//,''));
+  const by=re=>names.filter(n=>re.test(n)).sort((a,b)=>vnum(b)-vnum(a));
+  const out=[...new Set([...by(/^gemini-\d+(\.\d+)?-flash$/),...names.filter(n=>n==='gemini-flash-latest'),...by(/^gemini-\d+(\.\d+)?-flash-lite$/),...by(/^gemini-\d+(\.\d+)?-flash-preview(-[\d-]+)?$/)])].slice(0,5);
+  return out.length?out:['gemini-flash-latest','gemini-3.8-flash','gemini-2.5-flash'];
+}
+const savedModels=()=>{try{const a=JSON.parse(lsGet(GL)||'null');if(Array.isArray(a)&&a.length)return a}catch(e){}return null};
+const thinkCfg=m=>{const v=vnum(m);return v>=3?{thinkingLevel:'low'}:v>=2.5&&!/lite/.test(m)?{thinkingBudget:0}:null};
+async function gemini(msgs,tl,onStage){
   const key=lsGet(GK);if(!key)throw{code:'nokey'};
-  let model=lsGet(GM);if(!model){model=await pickModel(key);lsSet(GM,model)}
-  const decl={name:tl.name,description:tl.description,parameters:toG(tl.inputSchema)};
-  const contents=msgs.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}));
-  let retried=false,waited=0;
-  for(let i=0;i<5;i++){
-    let r;try{r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent?key='+encodeURIComponent(key),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:PROMPT}]},contents,tools:[{functionDeclarations:[decl]}],generationConfig:{temperature:0.4}})})}catch(e){throw{code:'net'}}
-    let j={};try{j=await r.json()}catch(e){}
-    if(!r.ok){
-      if(r.status===404&&!retried){retried=true;model=await pickModel(key);lsSet(GM,model);i--;continue}
-      if((r.status===429||r.status===503)&&waited<2){waited++;await new Promise(z=>setTimeout(z,2500*waited));i--;continue}
-      const msg=j&&j.error&&j.error.message||'';
-      throw{code:r.status===429||r.status===503?'rate_limited':/api key/i.test(msg)||r.status===401||r.status===403?'key':'api',message:msg};
-    }
-    const cand=j.candidates&&j.candidates[0],parts=(cand&&cand.content&&cand.content.parts)||[];
-    const calls=parts.filter(p=>p.functionCall),text=parts.filter(p=>p.text&&!p.thought).map(p=>p.text).join('');
-    if(!calls.length)return text||(j.promptFeedback&&j.promptFeedback.blockReason?'Bu soruya cevap veremiyorum.':'');
-    contents.push({role:'model',parts});const res=[];
-    for(const p of calls){let out;try{out=await tl.execute(p.functionCall.args||{})}catch(e){out={hata:'eklenemedi'}}res.push({functionResponse:p.functionCall.id?{id:p.functionCall.id,name:p.functionCall.name,response:out}:{name:p.functionCall.name,response:out}})}
-    contents.push({role:'user',parts:res});
+  let list=savedModels();if(!list){list=await listModels(key);lsSet(GL,JSON.stringify(list))}
+  const good=lsGet(GM);if(good&&list.includes(good))list=[good,...list.filter(m=>m!==good)];
+  const decl=tl?{name:tl.name,description:tl.description,parameters:toG(tl.inputSchema)}:null;
+  let lastErr=null,did=false;
+  for(const model of list){
+    let think=thinkCfg(model),waited=0;
+    const contents=msgs.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}));
+    try{
+      for(let i=0;i<6;i++){
+        const body={systemInstruction:{parts:[{text:PROMPT}]},contents,generationConfig:{temperature:0.4}};
+        if(decl)body.tools=[{functionDeclarations:[decl]}];
+        if(think)body.generationConfig.thinkingConfig=think;
+        if(onStage)onStage(model);
+        const r=await gfetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent?key='+encodeURIComponent(key),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)},40000);
+        let j={};try{j=await r.json()}catch(e){}
+        const msg=(j.error&&j.error.message)||'';
+        if(!r.ok){
+          if(r.status===400&&think&&/think/i.test(msg)){think=null;continue}
+          if((r.status===429||r.status>=500)&&!waited&&!/limit: ?0\b/i.test(msg)){waited=1;await new Promise(z=>setTimeout(z,3000));continue}
+          throw{code:r.status===404?'model':r.status===429?'rate_limited':r.status>=500?'busy':/api key/i.test(msg)||r.status===401||r.status===403?'key':'api',message:'HTTP '+r.status+(msg?' · '+msg.slice(0,160):''),next:r.status===404||r.status===429||r.status>=500};
+        }
+        const cand=j.candidates&&j.candidates[0],parts=(cand&&cand.content&&cand.content.parts)||[];
+        const calls=parts.filter(p=>p.functionCall),text=parts.filter(p=>p.text&&!p.thought).map(p=>p.text).join('');
+        if(!calls.length){
+          if(text||did){lsSet(GM,model);return text}
+          throw{code:'empty',message:'Boş cevap ('+((j.promptFeedback&&j.promptFeedback.blockReason)||(cand&&cand.finishReason)||'sebep yok')+')',next:true};
+        }
+        contents.push({role:'model',parts});const res=[];
+        for(const p of calls){did=true;let out;try{out=await tl.execute(p.functionCall.args||{})}catch(e){out={hata:'eklenemedi'}}const fr={name:p.functionCall.name,response:out};if(p.functionCall.id)fr.id=p.functionCall.id;res.push({functionResponse:fr})}
+        contents.push({role:'user',parts:res});
+      }
+      lsSet(GM,model);return '';
+    }catch(e){lastErr={...e,model};if(e&&e.next&&!did)continue;throw lastErr}
   }
-  return '';
+  throw lastErr||{code:'api'};
 }
 const clean=t=>String(t||'').replace(/\*\*(.+?)\*\*/g,'$1').replace(/^#+\s*/gm,'').replace(/^\s*[*-]\s+/gm,'• ').trim();
 function addMsg(role,text){const d=document.createElement('div');d.className='msg '+role;d.textContent=text;$('#log').appendChild(d);$('#log').scrollTop=$('#log').scrollHeight;return d}
+function errText(e){
+  const c=e&&e.code,m=e&&e.message?' ('+e.message+')':'';
+  return c==='key'?'Anahtar geçersiz görünüyor; Hesaplar’dan yeniden bağla.'+m:c==='rate_limited'?'Gemini’nin ücretsiz kullanım sınırına takıldık; bir dakika bekleyip tekrar dene.'+m:c==='busy'?'Gemini şu an çok yoğun; biraz sonra tekrar dene.'+m:c==='timeout'?'Gemini zamanında cevap vermedi; internetini kontrol edip tekrar dene.':c==='net'?'İnternet bağlantısı yok gibi görünüyor.':c==='not_granted'?'Asistana izin verilmedi.':'Cevap alamadım'+m;
+}
 function aiUI(){
   const has=!!lsGet(GK);
   if(IN_CLAUDE){$('#setup').hidden=true;$('#aiWho').textContent=sampleFn?'Claude ile':'';$('#aiStat').textContent=sampleFn?'Asistan burada Claude ile çalışıyor, ayar gerekmez.':'Asistan bu görünümde açık değil.';$('#aiBtns').hidden=true;return}
+  const ml=savedModels(),m=lsGet(GM)||(ml&&ml[0])||'';
   $('#setup').hidden=has;$('#aiWho').textContent=has?'Gemini ile':'';
-  $('#aiStat').textContent=has?'Gemini bağlı'+(lsGet(GM)?' ('+lsGet(GM)+')':'')+'. Anahtar yalnızca bu cihazda.':'Asistan için ücretsiz bir Gemini anahtarı gerekiyor.';$('#gDel').hidden=!has;
+  $('#aiStat').textContent=has?'Gemini bağlı'+(m?' ('+m+')':'')+'. Anahtar yalnızca bu cihazda.':'Asistan için ücretsiz bir Gemini anahtarı gerekiyor.';$('#gDel').hidden=$('#gTest').hidden=!has;
+}
+async function testAI(){
+  const t0=Date.now();let stage='';
+  try{const out=await gemini([{role:'user',content:'Bağlantı testi: sadece "Tamam" yaz.'}],null,m=>{stage=m});return{ok:true,text:'Çalışıyor: '+stage+', '+((Date.now()-t0)/1000).toFixed(1).replace('.',',')+' sn'+(out?' · “'+clean(out).slice(0,30)+'”':'')}}
+  catch(e){return{ok:false,text:errText(e)+(e&&e.model?' · '+e.model:'')}}
 }
 async function connectKey(k){
   k=String(k||'').trim();if(!k){toast('Anahtarı yapıştır');return}
   $('#gSave').disabled=$('#gPaste').disabled=true;$('#gPaste').textContent='Bağlanıyor…';
-  try{const m=await pickModel(k);lsSet(GK,k);lsSet(GM,m);$('#gKey').value='';toast('Gemini bağlandı, artık soru sorabilirsin');aiUI();addMsg('tag','Gemini bağlandı ('+m+').')}
-  catch(e){toast(e&&e.code==='key'?'Anahtar geçersiz, tekrar kopyala':e&&e.code==='net'?'İnternet bağlantısı yok':'Bağlanamadı, birazdan tekrar dene')}
+  try{
+    const list=await listModels(k);lsSet(GK,k);lsSet(GL,JSON.stringify(list));lsSet(GM,null);$('#gKey').value='';aiUI();
+    const note=addMsg('tag','Gemini bağlandı, deniyorum…');const r=await testAI();note.textContent=r.ok?'Gemini bağlandı. '+r.text:'Anahtar kaydedildi ama deneme başarısız: '+r.text;aiUI();toast(r.ok?'Gemini hazır, soru sorabilirsin':'Deneme başarısız, mesaja bak');
+  }catch(e){toast(e&&e.code==='key'?'Anahtar geçersiz, tekrar kopyala':errText(e))}
   $('#gSave').disabled=$('#gPaste').disabled=false;$('#gPaste').textContent='2. Yapıştır ve bağla';
 }
 $('#gSave').addEventListener('click',()=>connectKey($('#gKey').value));
 $('#gPaste').addEventListener('click',async()=>{const t=(await readClip()).trim();const m=t.match(/AIza[0-9A-Za-z_\-]{20,}/);if(m){connectKey(m[0]);return}const d=$('#setup details');d.open=true;$('#gKey').focus();toast(t?'Panodaki metin bir Gemini anahtarı değil':'Panoyu okuyamadım, anahtarı aşağıya yapıştır')});
-$('#gChange').addEventListener('click',()=>{lsSet(GM,null);go('asistan',true);$('#setup').hidden=false;$('#gKey').focus()});
-$('#gDel').addEventListener('click',()=>{lsSet(GK,null);lsSet(GM,null);aiUI();toast('Anahtar silindi')});
+$('#gChange').addEventListener('click',()=>{go('asistan',true);$('#setup').hidden=false;$('#gKey').focus()});
+$('#gDel').addEventListener('click',()=>{lsSet(GK,null);lsSet(GM,null);lsSet(GL,null);aiUI();toast('Anahtar silindi')});
+$('#gTest').addEventListener('click',async()=>{const b=$('#gTest');b.disabled=true;b.textContent='Deneniyor…';$('#aiStat').textContent='Gemini’ye kısa bir deneme mesajı gönderiliyor…';const r=await testAI();$('#aiStat').textContent=r.text;b.disabled=false;b.textContent='Bağlantıyı test et'});
 async function ask(text){
   text=text.trim();if(busy||!text)return;
   if(IN_CLAUDE&&!sampleFn){toast('Asistan bu görünümde açık değil');return}
-  if(!IN_CLAUDE&&!lsGet(GK)){go('asistan',true);$('#setup').hidden=false;$('#gKey').focus();toast('Önce Gemini anahtarını bağla');return}
+  if(!IN_CLAUDE&&!lsGet(GK)){go('asistan',true);$('#setup').hidden=false;toast('Önce Gemini’yi bağla');return}
   busy=true;$('#send').disabled=true;$('#q').value='';
   chat.push({role:'user',content:text});addMsg('user',text);
-  const bub=addMsg('assistant wait','Düşünüyorum…');let added=0;
+  const bub=addMsg('assistant wait','Düşünüyorum…');let added=0,stage='';const t0=Date.now();
+  const iv=setInterval(()=>{if(bub.classList.contains('wait'))bub.textContent='Düşünüyorum… '+Math.round((Date.now()-t0)/1000)+' sn'},1000);
   let h=chat.slice(-12);while(h.length&&h[0].role!=='user')h=h.slice(1);
   const last=c=>'[GÜNCEL VERİ]\n'+ctx()+'\n\n[KULLANICI]\n'+c;
   const t=tool(n=>{added+=n});
   try{
     let out;
     if(IN_CLAUDE){
+      const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),90000);
       const msgs=h.map((m,i)=>i===h.length-1?{role:'user',content:PROMPT+'\n\n'+last(m.content)}:m);
-      const r=await sampleFn(msgs,{cache:false,tools:[t],onText:({text})=>{const c=clean(text);if(c){bub.classList.remove('wait');bub.textContent=c;$('#log').scrollTop=$('#log').scrollHeight}}});
-      out=r&&r.text;
-    }else out=await gemini(h.map((m,i)=>i===h.length-1?{role:'user',content:last(m.content)}:m),t);
+      try{const r=await sampleFn(msgs,{cache:false,signal:ac.signal,tools:[t],onText:({text})=>{const c=clean(text);if(c){bub.classList.remove('wait');bub.textContent=c;$('#log').scrollTop=$('#log').scrollHeight}}});out=r&&r.text}
+      catch(e){throw ac.signal.aborted?{code:'timeout'}:e}finally{clearTimeout(tm)}
+    }else out=await gemini(h.map((m,i)=>i===h.length-1?{role:'user',content:last(m.content)}:m),t,m=>{stage=m});
     out=clean(out)||(added?added+' kayıt ekledim.':'Bir cevap oluşturamadım, tekrar sorar mısın?');
     bub.classList.remove('wait');bub.textContent=out;chat.push({role:'assistant',content:out});
     if(added)addMsg('tag',added+' kayıt deftere eklendi. Yanlışsa Defter’de kayda dokunup düzeltebilirsin.');
   }catch(e){
-    const c=e&&e.code;bub.classList.remove('wait');chat.pop();
-    bub.textContent=c==='key'?'Anahtar geçersiz görünüyor; Hesaplar’dan yeniden gir.':c==='rate_limited'?'Ücretsiz kullanım sınırına takıldık ya da servis yoğun; biraz bekleyip tekrar dene.':c==='net'?'İnternet bağlantısı yok gibi görünüyor.':c==='not_granted'?'Asistana izin verilmedi.':'Şu an cevap alamadım'+(e&&e.message?': '+String(e.message).slice(0,140):'.');
-    if(c==='not_granted'){sampleFn=null;aiUI()}
+    bub.classList.remove('wait');chat.pop();bub.textContent=errText(e);
+    if(e&&e.code==='not_granted'){sampleFn=null;aiUI()}
   }
-  busy=false;$('#send').disabled=false;$('#log').scrollTop=$('#log').scrollHeight;
+  clearInterval(iv);busy=false;$('#send').disabled=false;$('#log').scrollTop=$('#log').scrollHeight;
 }
 $('#ask').addEventListener('submit',e=>{e.preventDefault();ask($('#q').value)});
 $('#sugg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)ask(b.textContent)});
