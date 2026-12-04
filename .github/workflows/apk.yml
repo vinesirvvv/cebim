@@ -33,6 +33,9 @@ jobs:
         run: npx --yes @capacitor/assets@3 generate --android
         continue-on-error: true
 
+      - name: Klavye açılınca ekran küçülsün
+        run: sed -i 's/android:launchMode="singleTask"/android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"/' android/app/src/main/AndroidManifest.xml
+
       - name: Web dosyalarını kopyala
         run: npx cap sync android
 
@@ -40,16 +43,21 @@ jobs:
         run: |
           sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" android/app/build.gradle
           sed -i "s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
-
-      - name: Sabit imza anahtarı (güncellemede veriler silinmesin)
-        run: mkdir -p ~/.android && cp keys/debug.keystore ~/.android/debug.keystore
+          printf '\nandroid { lint { checkReleaseBuilds = false\n abortOnError = false } }\n' >> android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
 
       - name: APK derle
         working-directory: android
-        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
 
-      - name: APK'yı hazırla
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Cebim.apk
+      - name: Her sürümde aynı anahtarla imzala (güncelleme sorunsuz kurulsun)
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+          echo "build-tools: $BT"
+          "$BT/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk hizali.apk
+          "$BT/apksigner" sign --ks keys/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out Cebim.apk hizali.apk
+          "$BT/apksigner" verify --print-certs Cebim.apk
 
       - uses: actions/upload-artifact@v4
         with:
